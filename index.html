@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Guia de Viagem</title>
+
+<!-- iOS "Add to Home Screen" / standalone app behavior -->
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Guia de Viagem" />
+<meta name="theme-color" content="#0f1115" />
+
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #181b22;
+    --panel-2: #20242e;
+    --line: #2c313c;
+    --text: #f3f1ea;
+    --muted: #9aa1ad;
+    --accent: #e08a3c;     /* terracotta/amber — warm, readable in a car */
+    --accent-2: #4f9d8a;
+    --danger: #d9534f;
+    font-size: 18px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100%;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 96px);
+  }
+  header {
+    position: sticky; top: 0; z-index: 5;
+    background: linear-gradient(180deg, var(--bg) 70%, rgba(15,17,21,0));
+    padding: 14px 18px 10px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  header h1 {
+    font-size: 1.15rem; margin: 0; font-weight: 650; letter-spacing: .2px;
+    flex: 1;
+  }
+  .gear {
+    background: var(--panel); border: 1px solid var(--line); color: var(--text);
+    width: 40px; height: 40px; border-radius: 12px; font-size: 1.1rem;
+    display: grid; place-items: center;
+  }
+  main { padding: 0 18px; }
+
+  .status {
+    display: flex; align-items: center; gap: 8px;
+    font-size: .82rem; color: var(--muted); margin-bottom: 12px;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.live { background: var(--accent-2); box-shadow: 0 0 0 0 rgba(79,157,138,.6); animation: pulse 2s infinite; }
+  .dot.err { background: var(--danger); }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(79,157,138,.5)} 70%{box-shadow:0 0 0 10px rgba(79,157,138,0)} 100%{box-shadow:0 0 0 0 rgba(79,157,138,0)} }
+
+  .place {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 18px; padding: 16px 18px; margin-bottom: 14px;
+  }
+  .place .label { font-size: .72rem; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); }
+  .place .name { font-size: 1.45rem; font-weight: 680; margin-top: 4px; line-height: 1.15; }
+  .place .sub { color: var(--muted); margin-top: 4px; font-size: .9rem; }
+
+  .narration {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 18px; padding: 18px 20px; margin-bottom: 14px;
+    line-height: 1.62; font-size: 1.06rem;
+    min-height: 120px;
+    white-space: pre-wrap;
+  }
+  .narration.empty { color: var(--muted); display: grid; place-items: center; text-align: center; }
+  .narration h2 { font-size: 1.05rem; margin: 14px 0 4px; color: var(--accent); }
+  .narration h2:first-child { margin-top: 0; }
+
+  .row { display: flex; gap: 10px; margin-bottom: 14px; }
+  button.action {
+    flex: 1; border: none; border-radius: 14px; padding: 15px 12px;
+    font-size: 1rem; font-weight: 620; color: #1a1206; background: var(--accent);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  button.action.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; }
+
+  .log { margin-top: 6px; }
+  .log .item {
+    display: flex; gap: 10px; align-items: baseline;
+    padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: .92rem;
+  }
+  .log .item:last-child { border-bottom: none; }
+  .log .item .t { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .78rem; flex: none; width: 46px; }
+  .log .item .n { flex: 1; }
+  .log .item button { background: none; border: none; color: var(--accent-2); font-size: .85rem; }
+  .log h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 18px 0 2px; }
+
+  /* fixed bottom bar */
+  .speakbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+    background: linear-gradient(0deg, var(--bg) 75%, rgba(15,17,21,0));
+    padding: 12px 18px calc(env(safe-area-inset-bottom) + 14px);
+    display: flex; gap: 10px;
+  }
+  .speakbar button {
+    flex: 1; border-radius: 14px; padding: 15px; font-size: 1rem; font-weight: 640;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .speakbar button.primary { background: var(--accent); color: #1a1206; border-color: transparent; }
+
+  /* settings sheet */
+  .sheet-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 20;
+    display: none; align-items: flex-end;
+  }
+  .sheet-bg.open { display: flex; }
+  .sheet {
+    background: var(--panel); width: 100%; border-radius: 22px 22px 0 0;
+    padding: 20px 20px calc(env(safe-area-inset-bottom) + 22px);
+    border-top: 1px solid var(--line);
+  }
+  .sheet h2 { margin: 0 0 4px; font-size: 1.2rem; }
+  .sheet p { color: var(--muted); font-size: .88rem; margin: 4px 0 16px; line-height: 1.5; }
+  .sheet label { font-size: .82rem; color: var(--muted); display: block; margin: 12px 0 6px; }
+  .sheet input, .sheet select {
+    width: 100%; padding: 13px 14px; border-radius: 12px;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-size: 1rem;
+  }
+  .sheet .toggle { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+  .sheet .save { margin-top: 20px; width: 100%; border: none; border-radius: 14px; padding: 15px; font-size: 1rem; font-weight: 640; background: var(--accent); color: #1a1206; }
+  .sheet a { color: var(--accent-2); }
+  .hint { font-size: .78rem; color: var(--muted); margin-top: 6px; }
+
+  /* iOS-style switch */
+  .switch { position: relative; width: 52px; height: 30px; flex: none; }
+  .switch input { display: none; }
+  .switch span { position: absolute; inset: 0; background: var(--panel-2); border:1px solid var(--line); border-radius: 999px; transition:.2s; }
+  .switch span::after { content:""; position:absolute; width:24px; height:24px; border-radius:50%; background:#fff; top:2px; left:2px; transition:.2s; }
+  .switch input:checked + span { background: var(--accent-2); border-color: transparent; }
+  .switch input:checked + span::after { transform: translateX(22px); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🧭 Guia de Viagem</h1>
+  <button class="gear" id="btnSettings" aria-label="Configurações">⚙️</button>
+</header>
+
+<main>
+  <div class="status">
+    <span class="dot" id="dot"></span>
+    <span id="statusText">Toque em "Iniciar" para começar.</span>
+  </div>
+
+  <div class="place" id="placeCard" style="display:none">
+    <div class="label">Você está em / perto de</div>
+    <div class="name" id="placeName">—</div>
+    <div class="sub" id="placeSub"></div>
+  </div>
+
+  <div class="row">
+    <button class="action" id="btnStart">▶︎ Iniciar viagem</button>
+    <button class="action secondary" id="btnTellNow" disabled>📖 Conte sobre aqui</button>
+  </div>
+
+  <div class="narration empty" id="narration">
+    A narração sobre cada lugar que você cruzar aparecerá aqui — história, batalhas,
+    economia, curiosidades e costumes. Configure sua chave da API no ⚙️ e toque em Iniciar.
+  </div>
+
+  <div class="log">
+    <h3>Lugares visitados</h3>
+    <div id="logList"></div>
+  </div>
+</main>
+
+<div class="speakbar">
+  <button id="btnSpeak" class="primary" disabled>🔊 Ouvir</button>
+  <button id="btnStop" disabled>⏹ Parar voz</button>
+</div>
+
+<!-- Settings sheet -->
+<div class="sheet-bg" id="sheetBg">
+  <div class="sheet">
+    <h2>Configurações</h2>
+    <p>
+      Sua chave fica salva <b>somente neste aparelho</b> (no navegador) e fala
+      direto com a Anthropic. Pegue uma chave em
+      <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.
+    </p>
+
+    <label for="apiKey">Chave da API Claude (sk-ant-…)</label>
+    <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" spellcheck="false" />
+
+    <label for="voiceSel">Voz</label>
+    <select id="voiceSel"><option>Carregando vozes…</option></select>
+
+    <label for="detail">Tamanho da narração</label>
+    <select id="detail">
+      <option value="curto">Curto (~30 s de leitura)</option>
+      <option value="medio" selected>Médio (~1 min)</option>
+      <option value="longo">Longo (~2 min)</option>
+    </select>
+
+    <div class="toggle">
+      <span>Falar automaticamente ao chegar num lugar novo</span>
+      <label class="switch"><input type="checkbox" id="autoSpeak" checked /><span></span></label>
+    </div>
+    <div class="toggle">
+      <span>Manter a tela ligada durante a viagem</span>
+      <label class="switch"><input type="checkbox" id="keepAwake" checked /><span></span></label>
+    </div>
+
+    <button class="save" id="btnSave">Salvar</button>
+    <div class="hint">Dica: no Safari, toque em Compartilhar → "Adicionar à Tela de Início" para usar como um app.</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const MODEL = "claude-opus-4-8";
+  const $ = (id) => document.getElementById(id);
+
+  // ---- State ----
+  const store = {
+    get key()      { return localStorage.getItem("rt_apikey") || ""; },
+    set key(v)     { localStorage.setItem("rt_apikey", v); },
+    get voice()    { return localStorage.getItem("rt_voice") || ""; },
+    set voice(v)   { localStorage.setItem("rt_voice", v); },
+    get detail()   { return localStorage.getItem("rt_detail") || "medio"; },
+    set detail(v)  { localStorage.setItem("rt_detail", v); },
+    get auto()     { return localStorage.getItem("rt_auto") !== "0"; },
+    set auto(v)    { localStorage.setItem("rt_auto", v ? "1" : "0"); },
+    get awake()    { return localStorage.getItem("rt_awake") !== "0"; },
+    set awake(v)   { localStorage.setItem("rt_awake", v ? "1" : "0"); },
+  };
+
+  let watchId = null;
+  let lastFix = null;            // {lat, lon} of last narrated point
+  let currentPlaceKey = null;    // dedupe key of current place
+  const visited = new Set();     // place keys already narrated
+  let wakeLock = null;
+  let busy = false;
+  let lastNarrationText = "";
+
+  // ---- UI helpers ----
+  function setStatus(text, kind) {
+    $("statusText").textContent = text;
+    const dot = $("dot");
+    dot.className = "dot" + (kind ? " " + kind : "");
+  }
+
+  function showPlace(name, sub) {
+    $("placeCard").style.display = "block";
+    $("placeName").textContent = name;
+    $("placeSub").textContent = sub || "";
+  }
+
+  // very small markdown: **bold** and ## headings
+  function renderNarration(md) {
+    const el = $("narration");
+    el.classList.remove("empty");
+    let html = md
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/^##\s?(.+)$/gm, "<h2>$1</h2>")
+      .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+    el.innerHTML = html;
+  }
+
+  function addLog(name) {
+    const t = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const item = document.createElement("div");
+    item.className = "item";
+    item.innerHTML = `<span class="t">${t}</span><span class="n">${name}</span>`;
+    const btn = document.createElement("button");
+    btn.textContent = "ouvir";
+    btn.onclick = () => speak(lastNarrationText);
+    item.appendChild(btn);
+    $("logList").prepend(item);
+  }
+
+  // ---- Distance (haversine, meters) ----
+  function distM(a, b) {
+    const R = 6371000, toR = (d) => d * Math.PI / 180;
+    const dLat = toR(b.lat - a.lat), dLon = toR(b.lon - a.lon);
+    const s = Math.sin(dLat/2)**2 + Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dLon/2)**2;
+    return 2 * R * Math.asin(Math.sqrt(s));
+  }
+
+  // ---- Reverse geocoding (OpenStreetMap Nominatim, free, no key) ----
+  async function reverseGeocode(lat, lon) {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=12&accept-language=pt-BR`;
+    const res = await fetch(url, { headers: { "Accept": "application/json" } });
+    if (!res.ok) throw new Error("geocode " + res.status);
+    const j = await res.json();
+    const a = j.address || {};
+    const city = a.city || a.town || a.village || a.municipality || a.county || a.suburb || "";
+    const state = a.state || a.region || "";
+    const country = a.country || "";
+    const name = city || j.name || (a.road ? a.road : "Local desconhecido");
+    const sub = [state, country].filter(Boolean).join(" · ");
+    const key = (city || j.name || `${lat.toFixed(2)},${lon.toFixed(2)}`) + "|" + state;
+    return { name, sub, state, country, city, key, raw: j.display_name || "" };
+  }
+
+  // ---- Claude narration (direct browser call) ----
+  async function fetchNarration(place) {
+    const key = store.key.trim();
+    if (!key) { openSheet(); throw new Error("sem chave"); }
+
+    const lengthMap = {
+      curto: "Escreva 1 parágrafo curto (3-4 frases). Sem subtítulos.",
+      medio: "Escreva 3 ou 4 parágrafos curtos. Pode usar subtítulos com '## '.",
+      longo: "Escreva 5 a 7 parágrafos. Use subtítulos com '## ' para organizar.",
+    };
+    const lenInstr = lengthMap[store.detail] || lengthMap.medio;
+
+    const where = [place.city, place.state, place.country].filter(Boolean).join(", ");
+
+    const system =
+      "Você é um guia de viagem brasileiro, caloroso e culto, narrando para alguém que dirige por uma estrada. " +
+      "Fale em português do Brasil, em tom de conversa, como se contasse causos no carro. " +
+      "Cubra o que for interessante sobre o lugar: história, batalhas e fatos marcantes, economia (do que vive a região), " +
+      "curiosidades, comidas e costumes locais. Seja específico e factual; se não tiver certeza de algo, não invente — " +
+      "fale do que é amplamente conhecido sobre a região. Não use emojis. Não comece com saudações como 'Olá'.";
+
+    const user =
+      `Estou dirigindo e acabei de chegar em: ${where || place.name}.\n` +
+      `${lenInstr}\n` +
+      `Comece direto pelo nome do lugar e a coisa mais marcante dele.`;
+
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 1500,
+        system,
+        messages: [{ role: "user", content: user }],
+      }),
+    });
+
+    if (!res.ok) {
+      let msg = "Erro " + res.status;
+      try { const e = await res.json(); if (e.error && e.error.message) msg += ": " + e.error.message; } catch {}
+      if (res.status === 401) msg = "Chave da API inválida. Confira em Configurações ⚙️.";
+      throw new Error(msg);
+    }
+    const data = await res.json();
+    const block = (data.content || []).find((b) => b.type === "text");
+    return block ? block.text.trim() : "(sem resposta)";
+  }
+
+  // ---- Text-to-speech (pt-BR) ----
+  let voices = [];
+  function loadVoices() {
+    voices = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+    const sel = $("voiceSel");
+    if (!voices.length) { sel.innerHTML = "<option>Nenhuma voz disponível</option>"; return; }
+    // prefer pt voices
+    const pt = voices.filter((v) => /pt/i.test(v.lang));
+    const list = (pt.length ? pt : voices);
+    sel.innerHTML = "";
+    list.forEach((v) => {
+      const o = document.createElement("option");
+      o.value = v.name; o.textContent = `${v.name} (${v.lang})`;
+      if (v.name === store.voice) o.selected = true;
+      sel.appendChild(o);
+    });
+  }
+  if (window.speechSynthesis) {
+    loadVoices();
+    speechSynthesis.onvoiceschanged = loadVoices;
+  }
+
+  function speak(text) {
+    if (!window.speechSynthesis || !text) return;
+    speechSynthesis.cancel();
+    // strip markdown for speech
+    const clean = text.replace(/^##\s?/gm, "").replace(/\*\*/g, "");
+    const u = new SpeechSynthesisUtterance(clean);
+    const chosen = voices.find((v) => v.name === store.voice) || voices.find((v) => /pt/i.test(v.lang));
+    if (chosen) u.voice = chosen;
+    u.lang = chosen ? chosen.lang : "pt-BR";
+    u.rate = 1.0; u.pitch = 1.0;
+    u.onstart = () => { $("btnStop").disabled = false; };
+    u.onend = () => { $("btnStop").disabled = true; };
+    speechSynthesis.speak(u);
+  }
+
+  // ---- Wake lock (keep screen on) ----
+  async function requestWake() {
+    try {
+      if (store.awake && "wakeLock" in navigator) {
+        wakeLock = await navigator.wakeLock.request("screen");
+      }
+    } catch {}
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && watchId !== null) requestWake();
+  });
+
+  // ---- Core flow ----
+  async function handleNewPlace(lat, lon) {
+    if (busy) return;
+    busy = true;
+    try {
+      setStatus("Descobrindo onde você está…", "live");
+      const place = await reverseGeocode(lat, lon);
+
+      // already narrated this place? skip (but update card)
+      if (place.key === currentPlaceKey || visited.has(place.key)) {
+        showPlace(place.name, place.sub);
+        currentPlaceKey = place.key;
+        setStatus("Acompanhando sua posição…", "live");
+        busy = false;
+        return;
+      }
+
+      currentPlaceKey = place.key;
+      visited.add(place.key);
+      lastFix = { lat, lon };
+      showPlace(place.name, place.sub);
+
+      setStatus("Preparando a narração sobre " + place.name + "…", "live");
+      $("narration").classList.add("empty");
+      $("narration").textContent = "Pesquisando sobre " + place.name + "…";
+
+      const text = await fetchNarration(place);
+      lastNarrationText = text;
+      renderNarration(text);
+      addLog(place.name);
+      $("btnSpeak").disabled = false;
+      setStatus("Acompanhando sua posição…", "live");
+
+      if (store.auto) speak(text);
+    } catch (err) {
+      setStatus(err.message || "Algo deu errado.", "err");
+    } finally {
+      busy = false;
+    }
+  }
+
+  function onPosition(pos) {
+    const { latitude: lat, longitude: lon } = pos.coords;
+    $("btnTellNow").disabled = false;
+
+    if (!lastFix) {
+      // first fix → narrate immediately
+      handleNewPlace(lat, lon);
+      return;
+    }
+    // only re-check after moving a meaningful distance (~2.5 km)
+    const moved = distM(lastFix, { lat, lon });
+    if (moved > 2500 && !busy) {
+      handleNewPlace(lat, lon);
+    }
+  }
+
+  function onGeoError(err) {
+    const map = {
+      1: "Permissão de localização negada. Ative o GPS para este site.",
+      2: "Não foi possível obter a localização.",
+      3: "Tempo esgotado ao buscar a localização.",
+    };
+    setStatus(map[err.code] || "Erro de localização.", "err");
+  }
+
+  function startTrip() {
+    if (!navigator.geolocation) { setStatus("Este aparelho não tem GPS no navegador.", "err"); return; }
+    if (!store.key.trim()) { setStatus("Configure a chave da API primeiro ⚙️", "err"); openSheet(); return; }
+
+    // tap-to-unlock speech synthesis on iOS (needs a user gesture)
+    if (window.speechSynthesis) { speechSynthesis.cancel(); }
+
+    requestWake();
+    setStatus("Buscando sinal de GPS…", "live");
+    $("btnStart").textContent = "⏸ Pausar";
+
+    watchId = navigator.geolocation.watchPosition(onPosition, onGeoError, {
+      enableHighAccuracy: true, maximumAge: 10000, timeout: 30000,
+    });
+  }
+
+  function stopTrip() {
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    if (wakeLock) { wakeLock.release().catch(()=>{}); wakeLock = null; }
+    setStatus("Viagem pausada.", "");
+    $("btnStart").textContent = "▶︎ Continuar";
+  }
+
+  // ---- Settings sheet ----
+  function openSheet() {
+    $("apiKey").value = store.key;
+    $("detail").value = store.detail;
+    $("autoSpeak").checked = store.auto;
+    $("keepAwake").checked = store.awake;
+    loadVoices();
+    $("sheetBg").classList.add("open");
+  }
+  function closeSheet() { $("sheetBg").classList.remove("open"); }
+
+  // ---- Wire up ----
+  $("btnSettings").onclick = openSheet;
+  $("sheetBg").onclick = (e) => { if (e.target === $("sheetBg")) closeSheet(); };
+  $("btnSave").onclick = () => {
+    store.key = $("apiKey").value.trim();
+    store.detail = $("detail").value;
+    store.voice = $("voiceSel").value || store.voice;
+    store.auto = $("autoSpeak").checked;
+    store.awake = $("keepAwake").checked;
+    closeSheet();
+    setStatus(watchId !== null ? "Acompanhando sua posição…" : "Pronto. Toque em Iniciar.", watchId !== null ? "live" : "");
+  };
+
+  $("btnStart").onclick = () => { watchId === null ? startTrip() : stopTrip(); };
+
+  $("btnTellNow").onclick = () => {
+    // force a fresh narration of the current position
+    if (!navigator.geolocation) return;
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    setStatus("Pegando sua posição atual…", "live");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        currentPlaceKey = null; // allow re-narrating where we are
+        handleNewPlace(pos.coords.latitude, pos.coords.longitude);
+      },
+      onGeoError,
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
+    );
+  };
+
+  $("btnSpeak").onclick = () => speak(lastNarrationText);
+  $("btnStop").onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); $("btnStop").disabled = true; };
+
+  // first run: nudge to settings if no key
+  if (!store.key.trim()) setStatus('Toque em ⚙️ para colar sua chave da API, depois "Iniciar".', "");
+})();
+</script>
+</body>
+</html>
