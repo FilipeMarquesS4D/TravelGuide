@@ -174,8 +174,8 @@
   </div>
 
   <div class="narration empty" id="narration">
-    A narração sobre cada lugar que você cruzar aparecerá aqui — história, batalhas,
-    economia, curiosidades e costumes. Configure sua chave da API no ⚙️ e toque em Iniciar.
+    Uma curiosidade rápida sobre cada lugar que você cruzar aparece aqui — história,
+    batalhas, economia ou costumes, em poucas palavras. Configure sua chave no ⚙️ e toque em Iniciar.
   </div>
 
   <div class="log">
@@ -202,15 +202,23 @@
     <label for="apiKey">Chave da API Claude (sk-ant-…)</label>
     <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" spellcheck="false" />
 
-    <label for="voiceSel">Voz</label>
+    <label for="voiceSel">Voz do celular (grátis)</label>
     <select id="voiceSel"><option>Carregando vozes…</option></select>
 
-    <label for="detail">Tamanho da narração</label>
-    <select id="detail">
-      <option value="curto">Curto (~30 s de leitura)</option>
-      <option value="medio" selected>Médio (~1 min)</option>
-      <option value="longo">Longo (~2 min)</option>
-    </select>
+    <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
+      <label for="elKey" style="margin-top:0">Voz premium — ElevenLabs (opcional, soa humana)</label>
+      <input id="elKey" type="password" placeholder="Chave ElevenLabs (sk_…)" autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <div class="hint">Com uma chave aqui, a narração usa uma voz natural. Sem chave, usa a voz do celular acima. Crie a chave em <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io</a> → Settings → API Keys.</div>
+      <label for="elVoice">Voz premium</label>
+      <select id="elVoice">
+        <option value="JBFqnCBsd6RMkjVDRZzb">George — masculina, madura (narrador)</option>
+        <option value="nPczCjzI2devNBz1zQrb">Brian — masculina, grave</option>
+        <option value="TX3LPaxmHKxFdv7VOQHJ">Liam — masculina</option>
+        <option value="XrExE9yKIg1WjnnlVkGX">Matilda — feminina, calorosa</option>
+        <option value="EXAVITQu4vr4xnSDxMaL">Sarah — feminina, suave</option>
+        <option value="FGY2WhTYpPnrIDTdsKH5">Laura — feminina</option>
+      </select>
+    </div>
 
     <div class="toggle">
       <span>Falar automaticamente ao chegar num lugar novo</span>
@@ -245,7 +253,17 @@
     set auto(v)    { localStorage.setItem("rt_auto", v ? "1" : "0"); },
     get awake()    { return localStorage.getItem("rt_awake") !== "0"; },
     set awake(v)   { localStorage.setItem("rt_awake", v ? "1" : "0"); },
+    get elKey()    { return localStorage.getItem("rt_elkey") || ""; },
+    set elKey(v)   { localStorage.setItem("rt_elkey", v); },
+    get elVoice()  { return localStorage.getItem("rt_elvoice") || "JBFqnCBsd6RMkjVDRZzb"; },
+    set elVoice(v) { localStorage.setItem("rt_elvoice", v); },
   };
+
+  // Shared audio element for premium (ElevenLabs) playback
+  const audioEl = new Audio();
+  audioEl.preload = "auto";
+  let audioUnlocked = false;
+  let ttsFallbackNoted = false;
 
   let watchId = null;
   let lastFix = null;            // {lat, lon} of last narrated point
@@ -286,7 +304,7 @@
     item.innerHTML = `<span class="t">${t}</span><span class="n">${name}</span>`;
     const btn = document.createElement("button");
     btn.textContent = "ouvir";
-    btn.onclick = () => speak(lastNarrationText);
+    btn.onclick = () => { unlockAudio(); speak(lastNarrationText); };
     item.appendChild(btn);
     $("logList").prepend(item);
   }
@@ -320,26 +338,18 @@
     const key = store.key.trim();
     if (!key) { openSheet(); throw new Error("sem chave"); }
 
-    const lengthMap = {
-      curto: "Escreva 1 parágrafo curto (3-4 frases). Sem subtítulos.",
-      medio: "Escreva 3 ou 4 parágrafos curtos. Pode usar subtítulos com '## '.",
-      longo: "Escreva 5 a 7 parágrafos. Use subtítulos com '## ' para organizar.",
-    };
-    const lenInstr = lengthMap[store.detail] || lengthMap.medio;
-
     const where = [place.city, place.state, place.country].filter(Boolean).join(", ");
 
     const system =
-      "Você é um guia de viagem brasileiro, caloroso e culto, narrando para alguém que dirige por uma estrada. " +
-      "Fale em português do Brasil, em tom de conversa, como se contasse causos no carro. " +
-      "Cubra o que for interessante sobre o lugar: história, batalhas e fatos marcantes, economia (do que vive a região), " +
-      "curiosidades, comidas e costumes locais. Seja específico e factual; se não tiver certeza de algo, não invente — " +
-      "fale do que é amplamente conhecido sobre a região. Não use emojis. Não comece com saudações como 'Olá'.";
+      "Você é um guia de viagem brasileiro, esperto e direto, para alguém que dirige por uma estrada. " +
+      "Fale em português do Brasil, em tom de conversa. Dê UMA única curiosidade marcante sobre o lugar — " +
+      "história, uma batalha, do que a região vive, um costume, uma comida ou um fato surpreendente. " +
+      "Seja específico e factual; não invente. Sem emojis, sem saudações, sem subtítulos. " +
+      "Responda só com a curiosidade, no máximo 250 caracteres (1 ou 2 frases curtas). Não explique seu raciocínio.";
 
     const user =
-      `Estou dirigindo e acabei de chegar em: ${where || place.name}.\n` +
-      `${lenInstr}\n` +
-      `Comece direto pelo nome do lugar e a coisa mais marcante dele.`;
+      `Estou dirigindo e cheguei em: ${where || place.name}. ` +
+      `Me conte a coisa mais interessante daqui em no máximo 250 caracteres.`;
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -351,7 +361,7 @@
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 1500,
+        max_tokens: 250,
         system,
         messages: [{ role: "user", content: user }],
       }),
@@ -365,7 +375,17 @@
     }
     const data = await res.json();
     const block = (data.content || []).find((b) => b.type === "text");
-    return block ? block.text.trim() : "(sem resposta)";
+    return block ? tightenTo(block.text, 250) : "(sem resposta)";
+  }
+
+  // Keep narration to a single tight insight (<= max chars), cutting at a sentence end
+  function tightenTo(text, max) {
+    let t = (text || "").trim().replace(/\s+/g, " ").replace(/^##\s?/g, "").replace(/\*\*/g, "");
+    if (t.length <= max) return t;
+    const cut = t.slice(0, max);
+    const stop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+    if (stop > 60) return cut.slice(0, stop + 1).trim();
+    return cut.replace(/[\s,;:—-]+$/, "") + "…";
   }
 
   // ---- Text-to-speech (pt-BR) ----
@@ -390,11 +410,38 @@
     speechSynthesis.onvoiceschanged = loadVoices;
   }
 
-  function speak(text) {
-    if (!window.speechSynthesis || !text) return;
+  // Unlock audio playback on a user gesture so auto-speak works later on iOS
+  function makeSilentWav() {
+    const n = 8;
+    const bytes = new Uint8Array(44 + n);
+    const v = new DataView(bytes.buffer);
+    const wr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    wr(0, "RIFF"); v.setUint32(4, 36 + n, true); wr(8, "WAVE"); wr(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    wr(36, "data"); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) bytes[44 + i] = 128; // PCM8 silence
+    let bin = ""; for (const b of bytes) bin += String.fromCharCode(b);
+    return "data:audio/wav;base64," + btoa(bin);
+  }
+  function unlockAudio() {
+    if (audioUnlocked) return;
+    try {
+      audioEl.src = makeSilentWav();
+      const p = audioEl.play();
+      if (p && p.then) p.then(() => { audioUnlocked = true; }).catch(() => {});
+    } catch {}
+  }
+
+  function stopAllAudio() {
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    try { audioEl.pause(); } catch {}
+    $("btnStop").disabled = true;
+  }
+
+  function speakPhone(clean) {
+    if (!window.speechSynthesis) return;
     speechSynthesis.cancel();
-    // strip markdown for speech
-    const clean = text.replace(/^##\s?/gm, "").replace(/\*\*/g, "");
     const u = new SpeechSynthesisUtterance(clean);
     const chosen = voices.find((v) => v.name === store.voice) || voices.find((v) => /pt/i.test(v.lang));
     if (chosen) u.voice = chosen;
@@ -404,6 +451,56 @@
     u.onend = () => { $("btnStop").disabled = true; };
     speechSynthesis.speak(u);
   }
+
+  async function speakEleven(clean) {
+    const key = store.elKey.trim();
+    const voiceId = store.elVoice || "JBFqnCBsd6RMkjVDRZzb";
+    try {
+      const res = await fetch(
+        `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
+        {
+          method: "POST",
+          headers: { "xi-api-key": key, "accept": "audio/mpeg", "content-type": "application/json" },
+          body: JSON.stringify({
+            text: clean,
+            model_id: "eleven_turbo_v2_5",
+            voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.0, use_speaker_boost: true },
+          }),
+        }
+      );
+      if (!res.ok) {
+        let detail = "erro " + res.status;
+        if (res.status === 401) detail = "chave inválida";
+        else { try { const e = await res.json(); if (e.detail && e.detail.message) detail = e.detail.message; } catch {} }
+        throw new Error(detail);
+      }
+      const blob = await res.blob();
+      if (audioEl.src.startsWith("blob:")) URL.revokeObjectURL(audioEl.src);
+      audioEl.src = URL.createObjectURL(blob);
+      await audioEl.play();
+    } catch (err) {
+      // fall back to the phone voice so the user still hears the narration
+      if (!ttsFallbackNoted) {
+        setStatus("Voz premium falhou (" + (err.message || "rede") + ") — usando a voz do celular.", "err");
+        ttsFallbackNoted = true;
+      }
+      speakPhone(clean);
+    }
+  }
+
+  function speak(text) {
+    if (!text) return;
+    stopAllAudio();
+    const clean = text.replace(/^##\s?/gm, "").replace(/\*\*/g, "");
+    if (store.elKey.trim()) speakEleven(clean);
+    else speakPhone(clean);
+  }
+
+  audioEl.addEventListener("playing", () => { $("btnStop").disabled = false; });
+  audioEl.addEventListener("ended", () => {
+    $("btnStop").disabled = true;
+    if (audioEl.src.startsWith("blob:")) URL.revokeObjectURL(audioEl.src);
+  });
 
   // ---- Wake lock (keep screen on) ----
   async function requestWake() {
@@ -487,8 +584,9 @@
     if (!navigator.geolocation) { setStatus("Este aparelho não tem GPS no navegador.", "err"); return; }
     if (!store.key.trim()) { setStatus("Configure a chave da API primeiro ⚙️", "err"); openSheet(); return; }
 
-    // tap-to-unlock speech synthesis on iOS (needs a user gesture)
+    // tap-to-unlock speech + audio on iOS (needs a user gesture)
     if (window.speechSynthesis) { speechSynthesis.cancel(); }
+    unlockAudio();
 
     requestWake();
     setStatus("Buscando sinal de GPS…", "live");
@@ -509,7 +607,8 @@
   // ---- Settings sheet ----
   function openSheet() {
     $("apiKey").value = store.key;
-    $("detail").value = store.detail;
+    $("elKey").value = store.elKey;
+    $("elVoice").value = store.elVoice;
     $("autoSpeak").checked = store.auto;
     $("keepAwake").checked = store.awake;
     loadVoices();
@@ -522,10 +621,12 @@
   $("sheetBg").onclick = (e) => { if (e.target === $("sheetBg")) closeSheet(); };
   $("btnSave").onclick = () => {
     store.key = $("apiKey").value.trim();
-    store.detail = $("detail").value;
+    store.elKey = $("elKey").value.trim();
+    store.elVoice = $("elVoice").value;
     store.voice = $("voiceSel").value || store.voice;
     store.auto = $("autoSpeak").checked;
     store.awake = $("keepAwake").checked;
+    ttsFallbackNoted = false;
     closeSheet();
     setStatus(watchId !== null ? "Acompanhando sua posição…" : "Pronto. Toque em Iniciar.", watchId !== null ? "live" : "");
   };
@@ -535,7 +636,8 @@
   $("btnTellNow").onclick = () => {
     // force a fresh narration of the current position
     if (!navigator.geolocation) return;
-    if (window.speechSynthesis) speechSynthesis.cancel();
+    stopAllAudio();
+    unlockAudio();
     setStatus("Pegando sua posição atual…", "live");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -547,8 +649,8 @@
     );
   };
 
-  $("btnSpeak").onclick = () => speak(lastNarrationText);
-  $("btnStop").onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); $("btnStop").disabled = true; };
+  $("btnSpeak").onclick = () => { unlockAudio(); speak(lastNarrationText); };
+  $("btnStop").onclick = () => { stopAllAudio(); };
 
   // first run: nudge to settings if no key
   if (!store.key.trim()) setStatus('Toque em ⚙️ para colar sua chave da API, depois "Iniciar".', "");
